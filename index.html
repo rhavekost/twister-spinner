@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#e23b3b">
+<!-- Lets you "Add to Home Screen" on iPad for a fullscreen, app-like spinner -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Twister">
+<title>Twister Spinner</title>
+<style>
+  :root{ --red:#e23b3b; --blue:#2b8fd6; --yellow:#f2c829; --green:#4caf50; }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{
+    margin:0; min-height:100vh; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:radial-gradient(circle at 50% 30%, #fdfdfd 0%, #e9eef3 100%);
+    display:flex; flex-direction:column; align-items:center; padding:18px 14px 30px; user-select:none;
+  }
+  h1{font-size:24px; letter-spacing:3px; color:#37474f; margin:6px 0 2px; text-transform:uppercase;}
+  .sub{font-size:13px; color:#90a4ae; margin:0 0 14px;}
+
+  .wheel-wrap{position:relative; width:min(86vw,360px); aspect-ratio:1;}
+  .wheel{
+    width:100%; height:100%; border-radius:50%; position:relative;
+    border:10px solid #fff;
+    box-shadow:0 10px 28px rgba(0,0,0,.18);
+    background:conic-gradient(
+      var(--red)    0deg   22.5deg, var(--blue) 22.5deg 45deg,
+      var(--yellow) 45deg  67.5deg, var(--green)67.5deg 90deg,
+      var(--red)    90deg  112.5deg,var(--blue) 112.5deg 135deg,
+      var(--yellow) 135deg 157.5deg,var(--green)157.5deg 180deg,
+      var(--red)    180deg 202.5deg,var(--blue) 202.5deg 225deg,
+      var(--yellow) 225deg 247.5deg,var(--green)247.5deg 270deg,
+      var(--red)    270deg 292.5deg,var(--blue) 292.5deg 315deg,
+      var(--yellow) 315deg 337.5deg,var(--green)337.5deg 360deg
+    );
+  }
+  .inner{position:absolute; inset:20%; background:#fff; border-radius:50%; box-shadow:inset 0 0 0 2px #eceff1;}
+  .label{position:absolute; font-size:11px; font-weight:800; letter-spacing:1px; color:#455a64; text-align:center; line-height:1.1;}
+  .label .ic{display:block; font-size:24px; margin-top:1px;}
+  .lf{top:8%;  left:50%; transform:translateX(-50%);}
+  .rf{bottom:8%; left:50%; transform:translateX(-50%);}
+  .rh{left:6%;  top:50%; transform:translateY(-50%);}
+  .lh{right:6%; top:50%; transform:translateY(-50%);}
+
+  .pointer{
+    position:absolute; left:50%; top:50%; width:6%; height:44%;
+    background:linear-gradient(#37474f,#1c252b); border-radius:8px;
+    transform-origin:50% 100%; transform:translate(-50%,-100%) rotate(0deg);
+    box-shadow:0 3px 8px rgba(0,0,0,.35); z-index:5;
+    transition:transform 4s cubic-bezier(.16,.84,.3,1);
+  }
+  .pointer::after{content:""; position:absolute; left:50%; top:-7px; transform:translateX(-50%);
+    border-left:11px solid transparent; border-right:11px solid transparent; border-bottom:18px solid #1c252b;}
+  .hub{position:absolute; left:50%; top:50%; width:11%; height:11%; background:#263238; border:3px solid #fff;
+    border-radius:50%; transform:translate(-50%,-50%); z-index:6;}
+
+  .result{margin-top:22px; text-align:center; min-height:74px;}
+  .result .part{font-size:15px; letter-spacing:2px; color:#78909c; text-transform:uppercase;}
+  .result .combo{font-size:36px; font-weight:900; margin-top:2px;}
+  .swatch{display:inline-block; width:22px; height:22px; border-radius:50%; vertical-align:-3px; margin-right:10px; border:2px solid rgba(0,0,0,.15);}
+
+  button{margin-top:18px; padding:16px 50px; font-size:21px; font-weight:800; letter-spacing:1px;
+    color:#fff; background:linear-gradient(#ff6b6b,#e23b3b); border:none; border-radius:40px;
+    box-shadow:0 6px 16px rgba(226,59,59,.4); cursor:pointer; transition:transform .1s;}
+  button:active{transform:scale(.95);}
+  button:disabled{opacity:.55; box-shadow:none; cursor:default;}
+</style>
+</head>
+<body>
+  <h1>Twister</h1>
+  <p class="sub">Tap SPIN and strike a pose!</p>
+
+  <div class="wheel-wrap">
+    <div class="wheel" id="wheel">
+      <div class="inner">
+        <div class="label lf">LEFT FOOT<span class="ic">&#129462;</span></div>
+        <div class="label rf"><span class="ic">&#129462;</span>RIGHT FOOT</div>
+        <div class="label rh">RIGHT<br>HAND<span class="ic">&#129306;</span></div>
+        <div class="label lh">LEFT<br>HAND<span class="ic">&#9995;</span></div>
+      </div>
+      <div class="pointer" id="pointer"></div>
+      <div class="hub"></div>
+    </div>
+  </div>
+
+  <div class="result" id="result">
+    <div class="part">Ready</div>
+    <div class="combo">&mdash;</div>
+  </div>
+
+  <button id="spinBtn">SPIN</button>
+
+<script>
+  // Wedge colors clockwise from top (matches the conic-gradient above), 22.5deg each
+  const COLORS = ["RED","BLUE","YELLOW","GREEN"];
+  const HEX = {RED:"#e23b3b", BLUE:"#2b8fd6", YELLOW:"#f2c829", GREEN:"#4caf50"};
+
+  // Body part by quadrant, centered on cardinal directions
+  function partForAngle(deg){
+    const a = ((deg % 360) + 360) % 360;
+    if (a >= 315 || a < 45)  return "LEFT FOOT";
+    if (a >= 45  && a < 135) return "LEFT HAND";
+    if (a >= 135 && a < 225) return "RIGHT FOOT";
+    return "RIGHT HAND";
+  }
+  function colorForAngle(deg){
+    const a = ((deg % 360) + 360) % 360;
+    const wedge = Math.floor(a / 22.5);   // 0..15
+    return COLORS[wedge % 4];
+  }
+
+  const pointer = document.getElementById("pointer");
+  const btn = document.getElementById("spinBtn");
+  const resPart = document.querySelector("#result .part");
+  const resCombo = document.querySelector("#result .combo");
+  let currentRot = 0;
+
+  // --- optional ratchet sound (works because SPIN is a user gesture) ---
+  let actx;
+  function tick(t, gain){
+    try{
+      if(!actx) actx = new (window.AudioContext||window.webkitAudioContext)();
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type="square"; o.frequency.value=900;
+      g.gain.value=gain; o.connect(g); g.connect(actx.destination);
+      o.start(t); g.gain.setValueAtTime(gain,t); g.gain.exponentialRampToValueAtTime(0.0001,t+0.03); o.stop(t+0.03);
+    }catch(e){}
+  }
+  function playRatchet(durMs){
+    try{
+      if(!actx) actx = new (window.AudioContext||window.webkitAudioContext)();
+      const now = actx.currentTime;
+      // ticks get further apart as the wheel slows (ease-out)
+      let t = 0;
+      for(let i=0;i<55;i++){
+        const p = i/55;                 // 0..1
+        const spacing = 0.012 + p*p*0.13; // start fast, end slow
+        t += spacing;
+        if(t > durMs/1000) break;
+        tick(now + t, 0.06*(1-p)+0.02);
+      }
+    }catch(e){}
+  }
+
+  function spin(){
+    btn.disabled = true;
+    resPart.textContent = "Spinning...";
+    resCombo.innerHTML = "&mdash;";
+
+    // pick a random wedge and aim the pointer at its CENTER, so the
+    // arrow physically lands on the color/part we announce
+    const wedge = Math.floor(Math.random()*16);      // 0..15
+    const targetCenter = wedge*22.5 + 11.25;
+
+    const fullSpins = 360*4;
+    const currentMod = ((currentRot % 360) + 360) % 360;
+    const delta = fullSpins + (((targetCenter - currentMod) % 360) + 360) % 360;
+    currentRot += delta;
+    pointer.style.transform = `translate(-50%,-100%) rotate(${currentRot}deg)`;
+
+    playRatchet(4000);
+
+    setTimeout(()=>{
+      const part = partForAngle(targetCenter);
+      const color = colorForAngle(targetCenter);
+      resPart.textContent = part;
+      resCombo.innerHTML = `<span class="swatch" style="background:${HEX[color]}"></span>${color}`;
+      btn.disabled = false;
+    }, 4050);
+  }
+
+  btn.addEventListener("click", spin);
+</script>
+</body>
+</html>
